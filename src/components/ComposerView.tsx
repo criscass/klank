@@ -1,6 +1,12 @@
 "use client";
 
-import { useEffect, useState, type FormEvent, type KeyboardEvent } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type FormEvent,
+  type KeyboardEvent,
+} from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -38,6 +44,9 @@ export function ComposerView() {
   );
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const saveFallbackTimerRef = useRef<ReturnType<typeof setTimeout> | null>(
+    null
+  );
 
   useEffect(() => {
     getProfile().then((loaded) => {
@@ -50,6 +59,9 @@ export function ComposerView() {
     });
 
     return () => {
+      if (saveFallbackTimerRef.current) {
+        clearTimeout(saveFallbackTimerRef.current);
+      }
       stopCurrentAudio();
     };
   }, [router]);
@@ -153,6 +165,13 @@ export function ComposerView() {
         preloadedAudio: previewAudioBlob,
       });
       router.push("/");
+
+      // If client-side navigation stalls (e.g. offline or stale router state),
+      // fall back to a full navigation so the button never stays stuck on "Saving...".
+      saveFallbackTimerRef.current = setTimeout(() => {
+        // eslint-disable-next-line @next/next/no-location-assign-relative-destination
+        window.location.assign("/");
+      }, 2500);
     } catch (err) {
       setIsSaving(false);
       setError(err instanceof Error ? err.message : "Could not save phrase.");
