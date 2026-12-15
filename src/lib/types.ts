@@ -21,3 +21,16 @@ export interface AudioCacheEntry {
   mimeType: string;
   createdAt: string;
 }
+
+export interface MonthlyTranslationUsage {
+  /** Local calendar month key in "YYYY-MM" format */
+  month: string;
+  translatedChars: number;
+  translationCount: number;
+  updatedAt: string;
+}
+
+export interface AudioStorageStats {
+  totalBytes: number;
+  clipCount: number;
+}

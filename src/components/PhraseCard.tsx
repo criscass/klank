@@ -1,12 +1,11 @@
 "use client";
 
 import { useState } from "react";
-import { Check, Loader2, Trash2, Volume2 } from "lucide-react";
+import { Loader2, Trash2, Volume2 } from "lucide-react";
 import type { PhraseEntry } from "@/lib/types";
 
 interface PhraseCardProps {
   entry: PhraseEntry;
-  isAudioCached: boolean;
   audioState: "idle" | "loading" | "playing";
   onPlay: (entry: PhraseEntry) => void;
   onDelete: (id: string) => void;
@@ -14,7 +13,6 @@ interface PhraseCardProps {
 
 export function PhraseCard({
   entry,
-  isAudioCached,
   audioState,
   onPlay,
   onDelete,
@@ -54,14 +52,6 @@ export function PhraseCard({
               className={`h-5 w-5 ${isPlaying ? "animate-pulse" : ""}`}
             />
           )}
-          {isAudioCached && !isLoading && !isPlaying && (
-            <span
-              title="Audio saved offline"
-              className="absolute -bottom-0.5 -right-0.5 flex h-4 w-4 items-center justify-center rounded-full bg-surface border border-border text-accent"
-            >
-              <Check className="h-2.5 w-2.5 stroke-[3]" />
-            </span>
-          )}
         </button>
       </div>
 
@@ -71,7 +61,6 @@ export function PhraseCard({
             month: "short",
             day: "numeric",
           })}
-          {isAudioCached ? " · Offline audio" : ""}
         </span>
 
         {confirmDelete ? (

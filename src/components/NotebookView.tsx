@@ -8,12 +8,7 @@ import { PhraseCard } from "./PhraseCard";
 import { SettingsModal } from "./SettingsModal";
 import { APP_CONFIG } from "@/lib/config";
 import { getLanguageByCode } from "@/lib/languages";
-import {
-  deleteEntry,
-  getCachedAudioIds,
-  getProfile,
-  listEntries,
-} from "@/lib/storage";
+import { deleteEntry, getProfile, listEntries } from "@/lib/storage";
 import { playEntryPronunciation, stopCurrentAudio } from "@/lib/audio";
 import type { PhraseEntry, UserProfile } from "@/lib/types";
 
@@ -21,7 +16,6 @@ export function NotebookView() {
   const [isHydrated, setIsHydrated] = useState(false);
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [entries, setEntries] = useState<PhraseEntry[]>([]);
-  const [cachedAudioIds, setCachedAudioIds] = useState<Set<string>>(new Set());
 
   const [searchOpen, setSearchOpen] = useState(false);
   const [query, setQuery] = useState("");
@@ -36,12 +30,11 @@ export function NotebookView() {
   useEffect(() => {
     let cancelled = false;
 
-    Promise.all([getProfile(), listEntries(), getCachedAudioIds()]).then(
-      ([loadedProfile, loadedEntries, cachedIds]) => {
+    Promise.all([getProfile(), listEntries()]).then(
+      ([loadedProfile, loadedEntries]) => {
         if (cancelled) return;
         setProfile(loadedProfile);
         setEntries(loadedEntries);
-        setCachedAudioIds(cachedIds);
         setIsHydrated(true);
       }
     );
@@ -76,12 +69,6 @@ export function NotebookView() {
     try {
       await playEntryPronunciation(entry.id, entry.dutchText, {
         onLoaded: () => {
-          setCachedAudioIds((prev) => {
-            if (prev.has(entry.id)) return prev;
-            const next = new Set(prev);
-            next.add(entry.id);
-            return next;
-          });
           setActiveAudio({ id: entry.id, state: "playing" });
         },
       });
@@ -101,12 +88,6 @@ export function NotebookView() {
     }
     await deleteEntry(id);
     setEntries((prev) => prev.filter((item) => item.id !== id));
-    setCachedAudioIds((prev) => {
-      if (!prev.has(id)) return prev;
-      const next = new Set(prev);
-      next.delete(id);
-      return next;
-    });
   }
 
   if (!isHydrated) {
@@ -246,7 +227,6 @@ export function NotebookView() {
               <PhraseCard
                 key={entry.id}
                 entry={entry}
-                isAudioCached={cachedAudioIds.has(entry.id)}
                 audioState={
                   activeAudio?.id === entry.id ? activeAudio.state : "idle"
                 }

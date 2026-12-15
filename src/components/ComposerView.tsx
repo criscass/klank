@@ -18,7 +18,7 @@ import {
   Volume2,
 } from "lucide-react";
 import { getLanguageByCode } from "@/lib/languages";
-import { createEntry, getProfile } from "@/lib/storage";
+import { createEntry, getProfile, recordTranslationUsage } from "@/lib/storage";
 import {
   fetchDutchTtsBlob,
   playAudioBlob,
@@ -105,6 +105,9 @@ export function ComposerView() {
       setDutchText(data.dutchText);
       setTranslatedFromText(trimmed);
       setPreviewAudioBlob(null);
+      void recordTranslationUsage(trimmed).catch(() => {
+        // Don't block translation UX if usage tracking fails
+      });
     } catch (err) {
       setError(err instanceof Error ? err.message : "Translation failed.");
     } finally {

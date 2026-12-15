@@ -1,3 +1,5 @@
+export const GOOGLE_TRANSLATE_FREE_TIER_CHARS = 500_000;
+
 export const APP_CONFIG = {
   name: "Klank",
   shortName: "Klank",

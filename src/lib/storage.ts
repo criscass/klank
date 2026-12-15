@@ -1,5 +1,10 @@
-import { db } from "./db";
-import type { PhraseEntry, UserProfile } from "./types";
+import { db, getMonthKey } from "./db";
+import type {
+  AudioStorageStats,
+  MonthlyTranslationUsage,
+  PhraseEntry,
+  UserProfile,
+} from "./types";
 
 const LOCAL_PROFILE_ID = "local-user";
 
@@ -86,7 +91,50 @@ export async function saveCachedAudio(
   });
 }
 
-export async function getCachedAudioIds(): Promise<Set<string>> {
-  const keys = await db.audioCache.toCollection().primaryKeys();
-  return new Set(keys);
+export async function getAudioStorageStats(): Promise<AudioStorageStats> {
+  let totalBytes = 0;
+  let clipCount = 0;
+
+  await db.audioCache.each((record) => {
+    totalBytes += record.blob.size;
+    clipCount += 1;
+  });
+
+  return { totalBytes, clipCount };
+}
+
+export async function recordTranslationUsage(
+  text: string
+): Promise<MonthlyTranslationUsage> {
+  const chars = Array.from(text.trim()).length;
+  const month = getMonthKey();
+  const now = new Date().toISOString();
+
+  return db.transaction("rw", db.translationUsage, async () => {
+    const existing = await db.translationUsage.get(month);
+    const updated: MonthlyTranslationUsage = {
+      month,
+      translatedChars: (existing?.translatedChars ?? 0) + chars,
+      translationCount: (existing?.translationCount ?? 0) + 1,
+      updatedAt: now,
+    };
+    await db.translationUsage.put(updated);
+    return updated;
+  });
+}
+
+export async function getCurrentMonthTranslationUsage(): Promise<MonthlyTranslationUsage> {
+  const month = getMonthKey();
+  const existing = await db.translationUsage.get(month);
+
+  if (existing) {
+    return existing;
+  }
+
+  return {
+    month,
+    translatedChars: 0,
+    translationCount: 0,
+    updatedAt: new Date().toISOString(),
+  };
 }
