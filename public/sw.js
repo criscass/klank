@@ -1,4 +1,4 @@
-const CACHE_NAME = "klank-shell-v2";
+const CACHE_NAME = "klank-shell-v3";
 const APP_SHELL = ["/", "/add"];
 const STATIC_DESTINATIONS = new Set(["style", "script", "font", "image"]);
 
@@ -55,6 +55,7 @@ self.addEventListener("fetch", (event) => {
     request.method !== "GET" ||
     url.origin !== self.location.origin ||
     url.pathname.startsWith("/api/") ||
+    url.pathname.startsWith("/auth/") ||
     isNextRscRequest(request, url)
   ) {
     return;

@@ -1,17 +1,22 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
-import { ArrowRight, Sparkles } from "lucide-react";
-import { APP_CONFIG } from "@/lib/config";
+import { ArrowRight, Languages, PenLine, Sparkles } from "lucide-react";
+import {
+  APP_CONFIG,
+  DEFAULT_USER_MONTHLY_TRANSLATE_LIMIT,
+} from "@/lib/config";
 import { NATIVE_LANGUAGES } from "@/lib/languages";
 import { saveProfile } from "@/lib/storage";
+import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import type { UserProfile } from "@/lib/types";
 
 interface OnboardingProps {
+  userId?: string | null;
   onComplete: (profile: UserProfile) => void;
 }
 
-export function Onboarding({ onComplete }: OnboardingProps) {
+export function Onboarding({ userId, onComplete }: OnboardingProps) {
   const [name, setName] = useState("");
   const [nativeLang, setNativeLang] = useState("en");
   const [isSaving, setIsSaving] = useState(false);
@@ -24,6 +29,22 @@ export function Onboarding({ onComplete }: OnboardingProps) {
     setIsSaving(true);
     try {
       const profile = await saveProfile({ name: trimmed, nativeLang });
+
+      // Best-effort sync of display name & native language to Supabase profile
+      if (userId) {
+        const supabase = getSupabaseBrowserClient();
+        if (supabase) {
+          void supabase
+            .from("profiles")
+            .update({
+              display_name: trimmed,
+              native_lang: nativeLang,
+              updated_at: new Date().toISOString(),
+            })
+            .eq("id", userId);
+        }
+      }
+
       onComplete(profile);
     } finally {
       setIsSaving(false);
@@ -32,7 +53,7 @@ export function Onboarding({ onComplete }: OnboardingProps) {
 
   return (
     <main className="min-h-dvh flex flex-col justify-between px-6 py-10 max-w-md mx-auto">
-      <div className="pt-8 space-y-8">
+      <div className="pt-6 space-y-7">
         <div className="space-y-4">
           <div className="inline-flex h-12 w-12 items-center justify-center rounded-2xl bg-accent text-accent-foreground shadow-sm">
             <Sparkles className="h-6 w-6" />
@@ -95,6 +116,47 @@ export function Onboarding({ onComplete }: OnboardingProps) {
             </p>
           </div>
         </form>
+
+        {/* Translation Limits & Direct Dutch Entry Info */}
+        <section className="rounded-2xl border border-border bg-surface p-4 space-y-3.5">
+          <p className="text-xs font-semibold uppercase tracking-wider text-muted">
+            How translations work
+          </p>
+
+          <div className="flex items-start gap-3">
+            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-surface-subtle text-accent mt-0.5">
+              <Languages className="h-4 w-4" />
+            </div>
+            <div className="space-y-0.5">
+              <p className="text-sm font-medium text-foreground">
+                {DEFAULT_USER_MONTHLY_TRANSLATE_LIMIT.toLocaleString()}{" "}
+                translated characters / month
+              </p>
+              <p className="text-xs text-muted leading-relaxed">
+                To keep the shared translation service free for everyone, each
+                person has a monthly allowance that resets on the 1st.
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-start gap-3">
+            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-surface-subtle text-accent mt-0.5">
+              <PenLine className="h-4 w-4" />
+            </div>
+            <div className="space-y-0.5">
+              <p className="text-sm font-medium text-foreground">
+                Add Dutch phrases directly anytime
+              </p>
+              <p className="text-xs text-muted leading-relaxed">
+                Already know the Dutch sentence? Switch to{" "}
+                <span className="font-medium text-foreground">
+                  Write in Dutch
+                </span>{" "}
+                when adding a phrase—it doesn&apos;t use your translation limit.
+              </p>
+            </div>
+          </div>
+        </section>
       </div>
 
       <div className="pt-8 pb-4">

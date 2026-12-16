@@ -1,24 +1,29 @@
 "use client";
 
 import { useEffect, useState, type FormEvent } from "react";
-import { HardDrive, Languages, X } from "lucide-react";
-import { GOOGLE_TRANSLATE_FREE_TIER_CHARS } from "@/lib/config";
+import { HardDrive, Languages, LogOut, ShieldCheck, X } from "lucide-react";
+import { DEFAULT_USER_MONTHLY_TRANSLATE_LIMIT } from "@/lib/config";
 import { NATIVE_LANGUAGES } from "@/lib/languages";
 import {
   getAudioStorageStats,
   getCurrentMonthTranslationUsage,
   saveProfile,
 } from "@/lib/storage";
+import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import type {
   AudioStorageStats,
   MonthlyTranslationUsage,
+  ServerUsageResponse,
   UserProfile,
 } from "@/lib/types";
 
 interface SettingsModalProps {
   profile: UserProfile;
+  userId?: string | null;
+  userEmail?: string | null;
   onClose: () => void;
   onUpdated: (profile: UserProfile) => void;
+  onSignOut: () => void;
 }
 
 function formatMegabytes(bytes: number): string {
@@ -33,36 +38,65 @@ function formatMonthLabel(monthKey: string): string {
   const year = Number(yearStr);
   const monthIndex = Number(monthStr) - 1;
   if (!Number.isFinite(year) || !Number.isFinite(monthIndex)) return monthKey;
-  return new Date(year, monthIndex, 1).toLocaleDateString(undefined, {
+  return new Date(Date.UTC(year, monthIndex, 1)).toLocaleDateString(undefined, {
     month: "long",
     year: "numeric",
+    timeZone: "UTC",
   });
+}
+
+function formatPercent(used: number, limit: number): string {
+  if (used <= 0 || limit <= 0) return "0%";
+  const pct = (used / limit) * 100;
+  if (pct < 0.1) return "< 0.1%";
+  return `${pct.toFixed(1)}%`;
 }
 
 export function SettingsModal({
   profile,
+  userId,
+  userEmail,
   onClose,
   onUpdated,
+  onSignOut,
 }: SettingsModalProps) {
   const [name, setName] = useState(profile.name);
   const [nativeLang, setNativeLang] = useState(profile.nativeLang);
   const [isSaving, setIsSaving] = useState(false);
+  const [isSigningOut, setIsSigningOut] = useState(false);
 
   const [audioStats, setAudioStats] = useState<AudioStorageStats | null>(null);
-  const [translationUsage, setTranslationUsage] =
-    useState<MonthlyTranslationUsage | null>(null);
+  const [localUsage, setLocalUsage] = useState<MonthlyTranslationUsage | null>(
+    null
+  );
+  const [serverUsage, setServerUsage] = useState<ServerUsageResponse | null>(
+    null
+  );
+  const [usageLoaded, setUsageLoaded] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
 
-    Promise.all([
-      getAudioStorageStats(),
-      getCurrentMonthTranslationUsage(),
-    ]).then(([stats, usage]) => {
+    async function loadStats() {
+      const [stats, local, server] = await Promise.all([
+        getAudioStorageStats(),
+        getCurrentMonthTranslationUsage(),
+        fetch("/api/usage", { cache: "no-store" })
+          .then(async (res) => {
+            if (!res.ok) return null;
+            return (await res.json()) as ServerUsageResponse;
+          })
+          .catch(() => null),
+      ]);
+
       if (cancelled) return;
       setAudioStats(stats);
-      setTranslationUsage(usage);
-    });
+      setLocalUsage(local);
+      setServerUsage(server);
+      setUsageLoaded(true);
+    }
+
+    void loadStats();
 
     return () => {
       cancelled = true;
@@ -77,6 +111,21 @@ export function SettingsModal({
     setIsSaving(true);
     try {
       const updated = await saveProfile({ name: trimmed, nativeLang });
+
+      if (userId) {
+        const supabase = getSupabaseBrowserClient();
+        if (supabase) {
+          void supabase
+            .from("profiles")
+            .update({
+              display_name: trimmed,
+              native_lang: nativeLang,
+              updated_at: new Date().toISOString(),
+            })
+            .eq("id", userId);
+        }
+      }
+
       onUpdated(updated);
       onClose();
     } finally {
@@ -84,19 +133,28 @@ export function SettingsModal({
     }
   }
 
-  const translatedChars = translationUsage?.translatedChars ?? 0;
-  const usageRatio = Math.min(
-    translatedChars / GOOGLE_TRANSLATE_FREE_TIER_CHARS,
-    1
-  );
-  const usagePercent =
-    (translatedChars / GOOGLE_TRANSLATE_FREE_TIER_CHARS) * 100;
-  const formattedPercent =
-    translatedChars === 0
-      ? "0%"
-      : usagePercent < 0.1
-        ? "< 0.1%"
-        : `${usagePercent.toFixed(1)}%`;
+  async function handleSignOut() {
+    if (isSigningOut) return;
+    setIsSigningOut(true);
+    try {
+      const supabase = getSupabaseBrowserClient();
+      if (supabase) {
+        await supabase.auth.signOut();
+      }
+      onClose();
+      onSignOut();
+    } finally {
+      setIsSigningOut(false);
+    }
+  }
+
+  const translatedChars =
+    serverUsage?.translateChars ?? localUsage?.translatedChars ?? 0;
+  const translateLimit =
+    serverUsage?.translateLimit ?? DEFAULT_USER_MONTHLY_TRANSLATE_LIMIT;
+  const usageMonth = serverUsage?.month ?? localUsage?.month ?? null;
+  const usageRatio =
+    translateLimit > 0 ? Math.min(translatedChars / translateLimit, 1) : 1;
 
   return (
     <div
@@ -204,7 +262,7 @@ export function SettingsModal({
             </span>
           </div>
 
-          {/* Monthly Translation Usage */}
+          {/* Personal Monthly Translation Usage */}
           <div className="rounded-2xl border border-border bg-background p-3.5 space-y-2.5">
             <div className="flex items-start justify-between gap-3">
               <div className="flex items-center gap-3 min-w-0">
@@ -213,17 +271,17 @@ export function SettingsModal({
                 </div>
                 <div className="min-w-0">
                   <p className="text-sm font-medium text-foreground">
-                    Translated characters
+                    Your translation quota
                   </p>
                   <p className="text-xs text-muted">
-                    {translationUsage
-                      ? formatMonthLabel(translationUsage.month)
-                      : "This month"}
+                    {usageMonth ? formatMonthLabel(usageMonth) : "This month"}
                   </p>
                 </div>
               </div>
               <span className="shrink-0 text-xs font-medium tabular-nums text-muted">
-                {translationUsage === null ? "—" : formattedPercent}
+                {!usageLoaded
+                  ? "—"
+                  : formatPercent(translatedChars, translateLimit)}
               </span>
             </div>
 
@@ -238,13 +296,115 @@ export function SettingsModal({
 
             <div className="flex items-center justify-between text-xs text-muted">
               <span className="font-medium tabular-nums text-foreground">
-                {translationUsage === null
+                {!usageLoaded
                   ? "—"
-                  : `${translatedChars.toLocaleString()} / ${GOOGLE_TRANSLATE_FREE_TIER_CHARS.toLocaleString()} chars`}
+                  : `${translatedChars.toLocaleString()} / ${translateLimit.toLocaleString()} chars`}
               </span>
-              <span>Free tier</span>
+              <span>
+                {serverUsage ? "Resets on the 1st" : "Local estimate"}
+              </span>
             </div>
           </div>
+
+          {/* Admin Global Usage Summary */}
+          {serverUsage?.isAdmin && serverUsage.global && (
+            <div className="rounded-2xl border border-accent/30 bg-background p-3.5 space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-accent/15 text-accent">
+                    <ShieldCheck className="h-4 w-4" />
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-sm font-medium text-foreground">
+                      All users (admin)
+                    </p>
+                    <p className="text-xs text-muted">
+                      {serverUsage.global.activeUsers}{" "}
+                      {serverUsage.global.activeUsers === 1 ? "user" : "users"}{" "}
+                      active this month
+                    </p>
+                  </div>
+                </div>
+              </div>
+
+              {/* Global Translate Bar */}
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between text-xs">
+                  <span className="text-muted">Google Translate</span>
+                  <span className="font-medium tabular-nums text-foreground">
+                    {serverUsage.global.translateChars.toLocaleString()} /{" "}
+                    {serverUsage.global.freeTierLimit.toLocaleString()}
+                  </span>
+                </div>
+                <div className="h-1.5 w-full overflow-hidden rounded-full bg-surface-subtle">
+                  <div
+                    className={`h-full rounded-full transition-all ${
+                      serverUsage.global.translateChars /
+                        serverUsage.global.translateCap >=
+                      0.9
+                        ? "bg-red-500"
+                        : "bg-accent"
+                    }`}
+                    style={{
+                      width: `${Math.min(
+                        (serverUsage.global.translateChars /
+                          serverUsage.global.freeTierLimit) *
+                          100,
+                        100
+                      )}%`,
+                    }}
+                  />
+                </div>
+                <p className="text-[11px] text-muted">
+                  Safety cap: {serverUsage.global.translateCap.toLocaleString()}{" "}
+                  chars
+                </p>
+              </div>
+
+              {/* Global TTS Bar */}
+              <div className="space-y-1.5 pt-1 border-t border-border/60">
+                <div className="flex items-center justify-between text-xs">
+                  <span className="text-muted">Google TTS (audio)</span>
+                  <span className="font-medium tabular-nums text-foreground">
+                    {serverUsage.global.ttsChars.toLocaleString()} /{" "}
+                    {serverUsage.global.ttsFreeTierLimit.toLocaleString()}
+                  </span>
+                </div>
+                <div className="h-1.5 w-full overflow-hidden rounded-full bg-surface-subtle">
+                  <div
+                    className="h-full rounded-full bg-accent transition-all"
+                    style={{
+                      width: `${Math.min(
+                        (serverUsage.global.ttsChars /
+                          serverUsage.global.ttsFreeTierLimit) *
+                          100,
+                        100
+                      )}%`,
+                    }}
+                  />
+                </div>
+              </div>
+            </div>
+          )}
+        </section>
+
+        {/* Account Section */}
+        <section className="mt-5 pt-4 border-t border-border flex items-center justify-between gap-3">
+          <div className="min-w-0">
+            <p className="text-xs font-medium text-muted">Signed in as</p>
+            <p className="text-sm text-foreground truncate">
+              {userEmail || "Invited user"}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={handleSignOut}
+            disabled={isSigningOut}
+            className="inline-flex shrink-0 items-center gap-1.5 rounded-xl border border-border bg-background px-3.5 py-2 text-xs font-medium text-foreground transition hover:border-red-500/40 hover:text-red-500 active:scale-95 disabled:opacity-40"
+          >
+            <LogOut className="h-3.5 w-3.5" />
+            <span>{isSigningOut ? "Signing out..." : "Sign out"}</span>
+          </button>
         </section>
       </div>
     </div>

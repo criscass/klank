@@ -29,9 +29,11 @@ export function PhraseCard({
           <p className="text-[17px] font-semibold leading-snug text-foreground break-words">
             {entry.dutchText}
           </p>
-          <p className="text-sm leading-relaxed text-muted break-words">
-            {entry.sourceText}
-          </p>
+          {entry.sourceText.trim().length > 0 && (
+            <p className="text-sm leading-relaxed text-muted break-words">
+              {entry.sourceText}
+            </p>
+          )}
         </div>
 
         <button

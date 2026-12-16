@@ -34,3 +34,23 @@ export interface AudioStorageStats {
   totalBytes: number;
   clipCount: number;
 }
+
+export interface ServerUsageResponse {
+  month: string;
+  translateChars: number;
+  translateLimit: number;
+  translateRequests: number;
+  ttsChars: number;
+  ttsRequests: number;
+  isAdmin: boolean;
+  isActive: boolean;
+  resetsAt: string;
+  global?: {
+    translateChars: number;
+    translateCap: number;
+    freeTierLimit: number;
+    ttsChars: number;
+    ttsFreeTierLimit: number;
+    activeUsers: number;
+  };
+}

@@ -1,4 +1,12 @@
 import { NextResponse } from "next/server";
+import {
+  getUtcMonthKey,
+  isSupabaseServerConfigured,
+} from "@/lib/supabase/env";
+import {
+  createSupabaseAdminClient,
+  getAuthenticatedSession,
+} from "@/lib/supabase/server";
 
 interface TtsRequest {
   text?: string;
@@ -23,6 +31,27 @@ export async function POST(request: Request) {
     );
   }
 
+  if (!isSupabaseServerConfigured()) {
+    return NextResponse.json(
+      {
+        error:
+          "Supabase is not configured on the server. Add NEXT_PUBLIC_SUPABASE_URL, NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY, and SUPABASE_SECRET_KEY.",
+      },
+      { status: 500 }
+    );
+  }
+
+  const session = await getAuthenticatedSession();
+  if (!session) {
+    return NextResponse.json(
+      {
+        error: "Please sign in to play pronunciation.",
+        code: "UNAUTHORIZED",
+      },
+      { status: 401 }
+    );
+  }
+
   let body: TtsRequest;
   try {
     body = (await request.json()) as TtsRequest;
@@ -41,7 +70,8 @@ export async function POST(request: Request) {
     );
   }
 
-  if (text.length > 1000) {
+  const chars = Array.from(text).length;
+  if (chars > 1000) {
     return NextResponse.json(
       { error: "Text is too long (maximum 1,000 characters)." },
       { status: 400 }
@@ -83,6 +113,19 @@ export async function POST(request: Request) {
         { error: "No audio content was returned." },
         { status: 502 }
       );
+    }
+
+    const admin = createSupabaseAdminClient();
+    if (admin) {
+      try {
+        await admin.rpc("record_tts_usage", {
+          p_user_id: session.userId,
+          p_month: getUtcMonthKey(),
+          p_chars: chars,
+        });
+      } catch {
+        // Don't block audio playback if TTS usage logging fails
+      }
     }
 
     const audioBuffer = Buffer.from(payload.audioContent, "base64");

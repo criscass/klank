@@ -3,17 +3,24 @@
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { BookOpen, Plus, Search, Settings, X } from "lucide-react";
+import { AuthGate } from "./AuthGate";
 import { Onboarding } from "./Onboarding";
 import { PhraseCard } from "./PhraseCard";
 import { SettingsModal } from "./SettingsModal";
 import { APP_CONFIG } from "@/lib/config";
 import { getLanguageByCode } from "@/lib/languages";
 import { deleteEntry, getProfile, listEntries } from "@/lib/storage";
+import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import { playEntryPronunciation, stopCurrentAudio } from "@/lib/audio";
 import type { PhraseEntry, UserProfile } from "@/lib/types";
 
 export function NotebookView() {
   const [isHydrated, setIsHydrated] = useState(false);
+  const [authUser, setAuthUser] = useState<{
+    id: string;
+    email: string | null;
+  } | null>(null);
+  const [authError, setAuthError] = useState<string | null>(null);
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [entries, setEntries] = useState<PhraseEntry[]>([]);
 
@@ -29,18 +36,65 @@ export function NotebookView() {
 
   useEffect(() => {
     let cancelled = false;
+    const supabase = getSupabaseBrowserClient();
 
-    Promise.all([getProfile(), listEntries()]).then(
-      ([loadedProfile, loadedEntries]) => {
+    const params = new URLSearchParams(window.location.search);
+    const urlAuthError = params.get("auth_error");
+    let parsedAuthError: string | null = null;
+    if (urlAuthError === "invalid_link") {
+      parsedAuthError =
+        "That sign-in link expired or was already used. Request a fresh one below.";
+      window.history.replaceState({}, "", "/");
+    } else if (urlAuthError === "not_configured") {
+      parsedAuthError =
+        "Supabase is not configured yet. Add your Supabase keys to .env.local.";
+      window.history.replaceState({}, "", "/");
+    }
+
+    const sessionPromise = supabase
+      ? supabase.auth
+          .getSession()
+          .then(({ data }) =>
+            data.session?.user
+              ? {
+                  id: data.session.user.id,
+                  email: data.session.user.email ?? null,
+                }
+              : null
+          )
+          .catch(() => null)
+      : Promise.resolve(null);
+
+    Promise.all([sessionPromise, getProfile(), listEntries()]).then(
+      ([sessionUser, loadedProfile, loadedEntries]) => {
         if (cancelled) return;
+        if (parsedAuthError) {
+          setAuthError(parsedAuthError);
+        }
+        setAuthUser(sessionUser);
         setProfile(loadedProfile);
         setEntries(loadedEntries);
         setIsHydrated(true);
       }
     );
 
+    const subscription = supabase
+      ? supabase.auth.onAuthStateChange((_event, session) => {
+          if (cancelled) return;
+          setAuthUser(
+            session?.user
+              ? {
+                  id: session.user.id,
+                  email: session.user.email ?? null,
+                }
+              : null
+          );
+        }).data.subscription
+      : null;
+
     return () => {
       cancelled = true;
+      subscription?.unsubscribe();
       stopCurrentAudio();
     };
   }, []);
@@ -98,9 +152,14 @@ export function NotebookView() {
     );
   }
 
+  if (!authUser) {
+    return <AuthGate initialError={authError} />;
+  }
+
   if (!profile) {
     return (
       <Onboarding
+        userId={authUser.id}
         onComplete={(newProfile) => {
           setProfile(newProfile);
         }}
@@ -253,8 +312,11 @@ export function NotebookView() {
       {settingsOpen && (
         <SettingsModal
           profile={profile}
+          userId={authUser.id}
+          userEmail={authUser.email}
           onClose={() => setSettingsOpen(false)}
           onUpdated={(updated) => setProfile(updated)}
+          onSignOut={() => setAuthUser(null)}
         />
       )}
     </div>
