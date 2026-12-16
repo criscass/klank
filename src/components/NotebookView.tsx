@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { BookOpen, Plus, Search, Settings, X } from "lucide-react";
 import { AuthGate } from "./AuthGate";
+import { EditPhraseModal } from "./EditPhraseModal";
 import { Onboarding } from "./Onboarding";
 import { PhraseCard } from "./PhraseCard";
 import { SettingsModal } from "./SettingsModal";
@@ -27,6 +28,7 @@ export function NotebookView() {
   const [searchOpen, setSearchOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [editingEntry, setEditingEntry] = useState<PhraseEntry | null>(null);
 
   const [activeAudio, setActiveAudio] = useState<{
     id: string;
@@ -133,6 +135,21 @@ export function NotebookView() {
         err instanceof Error ? err.message : "Could not play audio."
       );
     }
+  }
+
+  function handleEdit(entry: PhraseEntry) {
+    if (activeAudio) {
+      stopCurrentAudio();
+      setActiveAudio(null);
+    }
+    setErrorMessage(null);
+    setEditingEntry(entry);
+  }
+
+  function handleUpdatedEntry(updated: PhraseEntry) {
+    setEntries((prev) =>
+      prev.map((item) => (item.id === updated.id ? updated : item))
+    );
   }
 
   async function handleDelete(id: string) {
@@ -290,6 +307,7 @@ export function NotebookView() {
                   activeAudio?.id === entry.id ? activeAudio.state : "idle"
                 }
                 onPlay={handlePlay}
+                onEdit={handleEdit}
                 onDelete={handleDelete}
               />
             ))}
@@ -308,6 +326,15 @@ export function NotebookView() {
           <span>Add</span>
         </Link>
       </div>
+
+      {editingEntry && (
+        <EditPhraseModal
+          entry={editingEntry}
+          defaultNativeLang={profile.nativeLang}
+          onClose={() => setEditingEntry(null)}
+          onUpdated={handleUpdatedEntry}
+        />
+      )}
 
       {settingsOpen && (
         <SettingsModal

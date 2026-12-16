@@ -1,13 +1,14 @@
 "use client";
 
 import { useState } from "react";
-import { Loader2, Trash2, Volume2 } from "lucide-react";
+import { Loader2, Pencil, Trash2, Volume2 } from "lucide-react";
 import type { PhraseEntry } from "@/lib/types";
 
 interface PhraseCardProps {
   entry: PhraseEntry;
   audioState: "idle" | "loading" | "playing";
   onPlay: (entry: PhraseEntry) => void;
+  onEdit: (entry: PhraseEntry) => void;
   onDelete: (id: string) => void;
 }
 
@@ -15,6 +16,7 @@ export function PhraseCard({
   entry,
   audioState,
   onPlay,
+  onEdit,
   onDelete,
 }: PhraseCardProps) {
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -83,14 +85,24 @@ export function PhraseCard({
             </button>
           </div>
         ) : (
-          <button
-            type="button"
-            onClick={() => setConfirmDelete(true)}
-            aria-label="Delete phrase"
-            className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs text-muted/70 transition hover:text-red-500 active:scale-95"
-          >
-            <Trash2 className="h-3.5 w-3.5" />
-          </button>
+          <div className="flex items-center gap-1">
+            <button
+              type="button"
+              onClick={() => onEdit(entry)}
+              aria-label="Edit phrase"
+              className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs text-muted/70 transition hover:text-accent active:scale-95"
+            >
+              <Pencil className="h-3.5 w-3.5" />
+            </button>
+            <button
+              type="button"
+              onClick={() => setConfirmDelete(true)}
+              aria-label="Delete phrase"
+              className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs text-muted/70 transition hover:text-red-500 active:scale-95"
+            >
+              <Trash2 className="h-3.5 w-3.5" />
+            </button>
+          </div>
         )}
       </div>
     </article>

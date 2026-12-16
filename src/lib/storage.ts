@@ -67,6 +67,49 @@ export async function createEntry(input: {
   return entry;
 }
 
+export async function updateEntry(input: {
+  id: string;
+  sourceText: string;
+  sourceLang?: string;
+  dutchText: string;
+  preloadedAudio?: Blob | null;
+}): Promise<PhraseEntry> {
+  const now = new Date().toISOString();
+  const nextSourceText = input.sourceText.trim();
+  const nextDutchText = input.dutchText.trim();
+
+  return db.transaction("rw", db.entries, db.audioCache, async () => {
+    const existing = await db.entries.get(input.id);
+    if (!existing) {
+      throw new Error("Phrase not found.");
+    }
+
+    const dutchChanged = nextDutchText !== existing.dutchText;
+    const updated: PhraseEntry = {
+      ...existing,
+      sourceText: nextSourceText,
+      sourceLang: input.sourceLang ?? existing.sourceLang,
+      dutchText: nextDutchText,
+      updatedAt: now,
+    };
+
+    await db.entries.put(updated);
+
+    if (input.preloadedAudio) {
+      await db.audioCache.put({
+        entryId: updated.id,
+        blob: input.preloadedAudio,
+        mimeType: input.preloadedAudio.type || "audio/mpeg",
+        createdAt: now,
+      });
+    } else if (dutchChanged) {
+      await db.audioCache.delete(updated.id);
+    }
+
+    return updated;
+  });
+}
+
 export async function deleteEntry(id: string): Promise<void> {
   await db.transaction("rw", db.entries, db.audioCache, async () => {
     await db.entries.delete(id);
