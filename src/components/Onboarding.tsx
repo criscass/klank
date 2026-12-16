@@ -1,11 +1,9 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
-import { ArrowRight, Languages, PenLine, Sparkles } from "lucide-react";
-import {
-  APP_CONFIG,
-  DEFAULT_USER_MONTHLY_TRANSLATE_LIMIT,
-} from "@/lib/config";
+import { ArrowRight, ChevronDown, Sparkles } from "lucide-react";
+import { OnboardingConcepts } from "./OnboardingConcepts";
+import { APP_CONFIG } from "@/lib/config";
 import { NATIVE_LANGUAGES } from "@/lib/languages";
 import { saveProfile } from "@/lib/storage";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
@@ -19,10 +17,16 @@ interface OnboardingProps {
 export function Onboarding({ userId, onComplete }: OnboardingProps) {
   const [name, setName] = useState("");
   const [nativeLang, setNativeLang] = useState("en");
+  const [phase, setPhase] = useState<"profile" | "concepts">("profile");
   const [isSaving, setIsSaving] = useState(false);
 
-  async function handleSubmit(e: FormEvent) {
+  function handleProfileContinue(e: FormEvent) {
     e.preventDefault();
+    if (!name.trim()) return;
+    setPhase("concepts");
+  }
+
+  async function handleFinishOnboarding() {
     const trimmed = name.trim();
     if (!trimmed || isSaving) return;
 
@@ -51,9 +55,23 @@ export function Onboarding({ userId, onComplete }: OnboardingProps) {
     }
   }
 
+  if (phase === "concepts") {
+    return (
+      <main className="min-h-dvh flex flex-col justify-between px-6 py-8 max-w-md mx-auto">
+        <OnboardingConcepts
+          onBackFromFirst={() => setPhase("profile")}
+          onFinish={handleFinishOnboarding}
+          isFinishing={isSaving}
+          finishLabel="Start learning Dutch"
+          finishingLabel="Setting up..."
+        />
+      </main>
+    );
+  }
+
   return (
     <main className="min-h-dvh flex flex-col justify-between px-6 py-10 max-w-md mx-auto">
-      <div className="pt-6 space-y-7">
+      <div className="pt-6 space-y-8">
         <div className="space-y-4">
           <div className="inline-flex h-12 w-12 items-center justify-center rounded-2xl bg-accent text-accent-foreground shadow-sm">
             <Sparkles className="h-6 w-6" />
@@ -63,13 +81,16 @@ export function Onboarding({ userId, onComplete }: OnboardingProps) {
               Welcome to {APP_CONFIG.name}
             </h1>
             <p className="text-muted text-base leading-relaxed">
-              Build your own Dutch vocabulary from real words and sentences you
-              actually want to say.
+              Your personal Dutch phrasebook with native pronunciation.
             </p>
           </div>
         </div>
 
-        <form id="onboarding-form" onSubmit={handleSubmit} className="space-y-5">
+        <form
+          id="onboarding-form"
+          onSubmit={handleProfileContinue}
+          className="space-y-5"
+        >
           <div className="space-y-2">
             <label
               htmlFor="name"
@@ -97,76 +118,39 @@ export function Onboarding({ userId, onComplete }: OnboardingProps) {
             >
               Which language are you learning from?
             </label>
-            <select
-              id="native-lang"
-              value={nativeLang}
-              onChange={(e) => setNativeLang(e.target.value)}
-              className="w-full appearance-none rounded-2xl border border-border bg-surface px-4 py-3.5 text-base text-foreground outline-none transition focus:border-accent focus:ring-2 focus:ring-accent/20"
-            >
-              {NATIVE_LANGUAGES.map((lang) => (
-                <option key={lang.code} value={lang.code}>
-                  {lang.name}
-                  {lang.nativeName !== lang.name ? ` (${lang.nativeName})` : ""}
-                </option>
-              ))}
-            </select>
-            <p className="text-xs text-muted px-1">
-              You&apos;ll write words and sentences in this language and
-              translate them to Dutch.
-            </p>
+            <div className="relative">
+              <select
+                id="native-lang"
+                value={nativeLang}
+                onChange={(e) => setNativeLang(e.target.value)}
+                className="w-full appearance-none rounded-2xl border border-border bg-surface pl-4 pr-10 py-3.5 text-base text-foreground outline-none transition focus:border-accent focus:ring-2 focus:ring-accent/20"
+              >
+                {NATIVE_LANGUAGES.map((lang) => (
+                  <option key={lang.code} value={lang.code}>
+                    {lang.name}
+                    {lang.nativeName !== lang.name
+                      ? ` (${lang.nativeName})`
+                      : ""}
+                  </option>
+                ))}
+              </select>
+              <ChevronDown
+                aria-hidden="true"
+                className="pointer-events-none absolute right-3.5 top-1/2 h-4.5 w-4.5 -translate-y-1/2 text-muted"
+              />
+            </div>
           </div>
         </form>
-
-        {/* Translation Limits & Direct Dutch Entry Info */}
-        <section className="rounded-2xl border border-border bg-surface p-4 space-y-3.5">
-          <p className="text-xs font-semibold uppercase tracking-wider text-muted">
-            How translations work
-          </p>
-
-          <div className="flex items-start gap-3">
-            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-surface-subtle text-accent mt-0.5">
-              <Languages className="h-4 w-4" />
-            </div>
-            <div className="space-y-0.5">
-              <p className="text-sm font-medium text-foreground">
-                {DEFAULT_USER_MONTHLY_TRANSLATE_LIMIT.toLocaleString()}{" "}
-                translated characters / month
-              </p>
-              <p className="text-xs text-muted leading-relaxed">
-                To keep the shared translation service free for everyone, each
-                person has a monthly allowance that resets on the 1st.
-              </p>
-            </div>
-          </div>
-
-          <div className="flex items-start gap-3">
-            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-surface-subtle text-accent mt-0.5">
-              <PenLine className="h-4 w-4" />
-            </div>
-            <div className="space-y-0.5">
-              <p className="text-sm font-medium text-foreground">
-                Add Dutch phrases directly anytime
-              </p>
-              <p className="text-xs text-muted leading-relaxed">
-                Already know the Dutch sentence? Switch to{" "}
-                <span className="font-medium text-foreground">
-                  Write in Dutch
-                </span>{" "}
-                when adding a phrase—it doesn&apos;t use your translation limit.
-              </p>
-            </div>
-          </div>
-        </section>
       </div>
 
       <div className="pt-8 pb-4">
         <button
           type="submit"
           form="onboarding-form"
-          disabled={!name.trim() || isSaving}
+          disabled={!name.trim()}
           className="w-full inline-flex items-center justify-center gap-2 rounded-2xl bg-accent px-5 py-4 text-base font-medium text-accent-foreground shadow-sm transition active:scale-[0.98] disabled:opacity-40 disabled:active:scale-100"
         >
-          <span>{isSaving ? "Setting up..." : "Start learning Dutch"}</span>
+          <span>Continue</span>
           <ArrowRight className="h-5 w-5" />
         </button>
       </div>

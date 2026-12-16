@@ -1,8 +1,20 @@
 "use client";
 
 import { useEffect, useState, type FormEvent } from "react";
-import { HardDrive, Languages, LogOut, ShieldCheck, X } from "lucide-react";
-import { DEFAULT_USER_MONTHLY_TRANSLATE_LIMIT } from "@/lib/config";
+import {
+  ChevronRight,
+  CircleHelp,
+  HardDrive,
+  Languages,
+  LogOut,
+  ShieldCheck,
+  X,
+} from "lucide-react";
+import { OnboardingConcepts } from "./OnboardingConcepts";
+import {
+  APP_CONFIG,
+  DEFAULT_USER_MONTHLY_TRANSLATE_LIMIT,
+} from "@/lib/config";
 import { NATIVE_LANGUAGES } from "@/lib/languages";
 import {
   getAudioStorageStats,
@@ -64,6 +76,7 @@ export function SettingsModal({
   const [nativeLang, setNativeLang] = useState(profile.nativeLang);
   const [isSaving, setIsSaving] = useState(false);
   const [isSigningOut, setIsSigningOut] = useState(false);
+  const [showGuide, setShowGuide] = useState(false);
 
   const [audioStats, setAudioStats] = useState<AudioStorageStats | null>(null);
   const [localUsage, setLocalUsage] = useState<MonthlyTranslationUsage | null>(
@@ -165,6 +178,14 @@ export function SettingsModal({
         className="w-full max-w-md max-h-[90dvh] overflow-y-auto rounded-t-3xl sm:rounded-3xl border border-border bg-surface p-6 shadow-xl"
         onClick={(e) => e.stopPropagation()}
       >
+        {showGuide ? (
+          <OnboardingConcepts
+            onClose={() => setShowGuide(false)}
+            onFinish={() => setShowGuide(false)}
+            finishLabel="Got it"
+          />
+        ) : (
+          <>
         <div className="flex items-center justify-between mb-5">
           <h2 className="text-lg font-semibold">Preferences</h2>
           <button
@@ -388,8 +409,32 @@ export function SettingsModal({
           )}
         </section>
 
+        {/* How Klank Works Guide */}
+        <section className="mt-5 pt-4 border-t border-border">
+          <button
+            type="button"
+            onClick={() => setShowGuide(true)}
+            className="w-full rounded-2xl border border-border bg-background p-3.5 flex items-center justify-between gap-3 text-left transition hover:border-accent/40 active:scale-[0.99]"
+          >
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-surface-subtle text-accent">
+                <CircleHelp className="h-4.5 w-4.5" />
+              </div>
+              <div className="min-w-0">
+                <p className="text-sm font-medium text-foreground">
+                  How {APP_CONFIG.name} works
+                </p>
+                <p className="text-xs text-muted">
+                  Install guide, phone storage &amp; translation tips
+                </p>
+              </div>
+            </div>
+            <ChevronRight className="h-4 w-4 shrink-0 text-muted" />
+          </button>
+        </section>
+
         {/* Account Section */}
-        <section className="mt-5 pt-4 border-t border-border flex items-center justify-between gap-3">
+        <section className="mt-4 pt-4 border-t border-border flex items-center justify-between gap-3">
           <div className="min-w-0">
             <p className="text-xs font-medium text-muted">Signed in as</p>
             <p className="text-sm text-foreground truncate">
@@ -406,6 +451,8 @@ export function SettingsModal({
             <span>{isSigningOut ? "Signing out..." : "Sign out"}</span>
           </button>
         </section>
+          </>
+        )}
       </div>
     </div>
   );
